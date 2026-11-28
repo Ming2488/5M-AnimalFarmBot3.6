@@ -113,8 +113,8 @@ AFTER_DRAG_WAIT = 2.5        # หลังปล่อย รอหน้าต
 START_DELAY = 5             # วินาทีที่ให้คลิกกลับเข้าเกมหลังกด START
 
 # ปุ่มลัดของบอท (แก้ได้ เช่น "ctrl+alt+s")
-KEY_START = "ctrl+8"
-KEY_STOP = "ctrl+9"
+KEY_START = "ctrl+["
+KEY_STOP = "ctrl+]"
 KEY_TEST = "ctrl+d"      # ทดสอบว่าหาปุ่มเจอไหม (ไม่คลิกอะไร)
 KEY_TRUNK_TEST = "ctrl+0"  # ทดสอบเฉพาะรอบฝากเนื้อ (ข้ามฟาร์ม คลิกจริง 1 รอบ)
 

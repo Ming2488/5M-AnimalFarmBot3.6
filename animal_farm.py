@@ -41,7 +41,8 @@ COLLECT = str(BASE_DIR / "animal_collect_button.png")
 
 # --- รูปสำหรับระบบเก็บเนื้อเข้ารถ (ตัดจากหน้าจอเกม ขนาดพิกเซลจริง) ---
 GARAGE_HEADER = str(BASE_DIR / "animal_garage_header.png")   # ป้าย GARAGE VEHICLE
-CAR_CARD = str(BASE_DIR / "animal_car_card.png")             # ชื่อรถ+ป้ายทะเบียนบนการ์ดรถ
+CAR_CARD = str(BASE_DIR / "animal_car_card.png")             # (เลิกใช้) ชื่อรถ+ป้ายทะเบียน ผูกกับรถคันเดียว
+CAR_READY = str(BASE_DIR / "animal_car_ready.png")           # ป้าย "พร้อมใช้งาน" บนการ์ดรถ ใช้ได้กับรถทุกคัน
 OPEN_TRUNK = str(BASE_DIR / "animal_open_trunk_button.png")  # ปุ่ม Open Trunk
 BEEF = str(BASE_DIR / "animal_beef_item.png")                # ไอคอนเนื้อ A1 Beef (ไม่เอาตัวเลข)
 MAX_BTN = str(BASE_DIR / "animal_max_button.png")            # ปุ่ม MAX  <-- ต้องตัดภาพมาเพิ่ม
@@ -51,7 +52,7 @@ TRUNK_FULL = str(BASE_DIR / "animal_trunk_full.png")         # (ไม่บั�
 POPUP = str(BASE_DIR / "animal_add_beef_popup.png")      # ป้าย ADD ITEM A1 Beef +1 มุมขวาล่าง (ขึ้นทุกครั้งที่เก็บเนื้อได้)
 POPUP_CONFIDENCE = 0.85
 
-TRUNK_IMAGES = [GARAGE_HEADER, CAR_CARD, OPEN_TRUNK, BEEF, MAX_BTN, CONFIRM]
+TRUNK_IMAGES = [GARAGE_HEADER, CAR_READY, OPEN_TRUNK, BEEF, MAX_BTN, CONFIRM]
 
 BUY_CONFIDENCE = 0.85
 CONFIDENCE = 0.88
@@ -88,7 +89,9 @@ COLLECT_MAX_FAILS = 3        # ปุ่ม COLLECT ไม่หายติด�
 MAX_TRIPS = 0                # ฝากสูงสุดกี่รอบ (0 = ไม่จำกัด จนกว่ารถเต็ม/กดหยุด)
 INTERACT_KEY = "e"           # ปุ่มเปิดโรงรถที่ตู้แดง
 CLOSE_KEY = "esc"            # ปุ่มปิดหน้าต่าง (เมนูฟาร์ม/โรงรถ/ท้ายรถ)
-CAR_CLICK_OFFSET = (104, 98) # จุดคลิกขวาบนการ์ดรถ วัดจากมุมซ้ายบนของรูป CAR_CARD
+CAR_READY_CONFIDENCE = 0.80  # ความมั่นใจในการหาป้าย "พร้อมใช้งาน" (ปรับลงได้ถ้าหาไม่เจอ)
+CAR_READY_CLICK_OFFSET = (-19, 81)  # จุดคลิกขวา (บนรูปรถ) วัดจากมุมซ้ายบนของรูป CAR_READY
+CAR_PICK = 0                 # มีรถหลายคันที่พร้อมใช้งาน: 0 = คันแรก (ซ้ายบนสุด), 1 = คันที่สอง ...
 TRUNK_STEP_TIMEOUT = 5       # รอแต่ละขั้น (วินาที) ถ้าไม่เจอปุ่มถือว่าพลาด
 TRUNK_UI_DELAY = 0.25        # หน่วงหลังคลิกในหน้าต่างท้ายรถ ให้ UI ตอบสนองทัน
 
@@ -114,10 +117,10 @@ AFTER_DRAG_WAIT = 2.5        # หลังปล่อย รอหน้าต
 START_DELAY = 5             # วินาทีที่ให้คลิกกลับเข้าเกมหลังกด START
 
 # ปุ่มลัดของบอท (แก้ได้ เช่น "ctrl+alt+s")
-KEY_START = "Alt+8"
-KEY_STOP = "Alt+9"
-KEY_TEST = "Alt+d"      # ทดสอบว่าหาปุ่มเจอไหม (ไม่คลิกอะไร)
-KEY_TRUNK_TEST = "Alt+0"  # ทดสอบเฉพาะรอบฝากเนื้อ (ข้ามฟาร์ม คลิกจริง 1 รอบ)
+KEY_START = "8"
+KEY_STOP = "9"
+KEY_TEST = "shift+d"      # ทดสอบว่าหาปุ่มเจอไหม (ไม่คลิกอะไร)
+KEY_TRUNK_TEST = "0"  # ทดสอบเฉพาะรอบฝากเนื้อ (ข้ามฟาร์ม คลิกจริง 1 รอบ)
 
 # บอทจะค้นหาปุ่มเฉพาะ "หน้าต่างที่คุณคลิกค้างไว้ตอนครบ START_DELAY"
 # ถ้าไม่ใช่หน้าต่างเกม (ชื่อไม่มีคำเหล่านี้) บอทจะไม่คลิกอะไรเลย
@@ -1145,7 +1148,7 @@ def wait_farm_menu_closed(timeout=3):
 
 def trunk_ui_visible():
     return any(find_one(img, None, CONFIDENCE) is not None
-               for img in (GARAGE_HEADER, CAR_CARD, OPEN_TRUNK, BEEF,
+               for img in (GARAGE_HEADER, CAR_READY, OPEN_TRUNK, BEEF,
                            MAX_BTN, CONFIRM))
 
 
@@ -1228,16 +1231,28 @@ def deposit_trip(initial=False):
             "(ต้องเห็นข้อความ 'E เปิดโรงรถ')")
         return False
 
-    # 3) คลิกขวาการ์ดรถ
-    card = wait_for(CAR_CARD)
+    # 3) คลิกขวาการ์ดรถ: หาจากป้าย "พร้อมใช้งาน" (เหมือนกันทุกคัน) ไม่ผูกกับชื่อ/ทะเบียน
+    card = None
+    end = time.time() + TRUNK_STEP_TIMEOUT
+
+    while time.time() < end and not stop_event.is_set():
+        cards = find_all(CAR_READY, CAR_READY_CONFIDENCE)
+        cards.sort(key=lambda b: (round(b.top / 20), b.left))   # เรียงซ้าย->ขวา บน->ล่าง
+
+        if cards:
+            card = cards[min(CAR_PICK, len(cards) - 1)]
+            log(f"TRUNK: เจอรถที่พร้อมใช้งาน {len(cards)} คัน -> เลือกคันที่ {min(CAR_PICK, len(cards) - 1) + 1}")
+            break
+
+        wait(0.1)
 
     if card is None:
-        log("TRUNK: ไม่เจอการ์ดรถ (รถอาจไม่ Ready / ชื่อไม่ตรงรูป animal_car_card.png)")
+        log("TRUNK: ไม่เจอการ์ดรถที่ \"พร้อมใช้งาน\" (รถอาจไม่ Ready / ลองลด CAR_READY_CONFIDENCE)")
         close_trunk_windows()
         return False
 
-    click_point(card.left + CAR_CLICK_OFFSET[0],
-                card.top + CAR_CLICK_OFFSET[1], "right")
+    click_point(card.left + CAR_READY_CLICK_OFFSET[0],
+                card.top + CAR_READY_CLICK_OFFSET[1], "right")
 
     # 4) Open Trunk
     opn = wait_for(OPEN_TRUNK)

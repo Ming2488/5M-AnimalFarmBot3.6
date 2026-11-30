@@ -82,7 +82,8 @@ BEEF_PER_COLLECT = 1         # COLLECT 1 ครั้งได้เนื้อ
 DIGITS_DIR = BASE_DIR / "digits"   # ตัวอย่างเลข 0-9 (digit_0.png ... digit_9.png) ให้ beef_reader ใช้อ่านจำนวนเนื้อ
 INITIAL_DEPOSIT = False      # True = ตอนกด START เปิดกระเป๋าดูก่อน ถ้ามีเนื้อค้างอยู่ให้ฝากเข้ารถก่อน แล้วค่อยนับ COLLECT จาก 0
 LABEL_CHANGE_MIN = 6.0       # ป้ายตัวเลขใต้ไอคอนเนื้อเปลี่ยนเกินค่านี้ (ค่าต่างเฉลี่ย 0-255) = จำนวนเนื้อเปลี่ยน/ลดลง
-COLLECT_CONFIRM_TIMEOUT = 4   # หลังกด COLLECT รอให้ปุ่มหายกี่วินาที ถึงจะถือว่ากดสำเร็จ
+COLLECT_CONFIRM_TIMEOUT = 6   # หลังกด COLLECT รอสัญญาณยืนยันสูงสุดกี่วินาที (ป้าย ADD ITEM ขึ้น/แถบเริ่มใหม่/ปุ่มหาย)
+COLLECT_NEXT_DELAY = 0.15     # ยืนยันได้แล้ว รออีกกี่วินาทีก็กด COLLECT ชิ้นต่อไปได้เลย (ไม่ต้องรอป้ายจบ)
 COLLECT_MAX_FAILS = 3        # ปุ่ม COLLECT ไม่หายติดกันกี่ครั้งถึงหยุดบอท (ก่อนหน้านั้นลองกดใหม่)
 MAX_TRIPS = 0                # ฝากสูงสุดกี่รอบ (0 = ไม่จำกัด จนกว่ารถเต็ม/กดหยุด)
 INTERACT_KEY = "e"           # ปุ่มเปิดโรงรถที่ตู้แดง
@@ -115,8 +116,8 @@ START_DELAY = 5             # วินาทีที่ให้คลิก�
 # ปุ่มลัดของบอท (แก้ได้ เช่น "ctrl+alt+s")
 KEY_START = "Alt+8"
 KEY_STOP = "Alt+9"
-KEY_TEST = "Alt+0"      # ทดสอบว่าหาปุ่มเจอไหม (ไม่คลิกอะไร)
-KEY_TRUNK_TEST = "ctrl+0" # ทดสอบเฉพาะรอบฝากเนื้อ (ข้ามฟาร์ม คลิกจริง 1 รอบ)
+KEY_TEST = "Alt+d"      # ทดสอบว่าหาปุ่มเจอไหม (ไม่คลิกอะไร)
+KEY_TRUNK_TEST = "Alt+0"  # ทดสอบเฉพาะรอบฝากเนื้อ (ข้ามฟาร์ม คลิกจริง 1 รอบ)
 
 # บอทจะค้นหาปุ่มเฉพาะ "หน้าต่างที่คุณคลิกค้างไว้ตอนครบ START_DELAY"
 # ถ้าไม่ใช่หน้าต่างเกม (ชื่อไม่มีคำเหล่านี้) บอทจะไม่คลิกอะไรเลย
@@ -644,12 +645,15 @@ def popup_fill():
 
 
 def wait_collect_done(button_box, before_fill, timeout):
-    """ยืนยันว่ากด COLLECT แล้วได้เนื้อจริง: ป้าย ADD ITEM ขึ้นมาใหม่/แถบเวลาเริ่มใหม่
-    หรือปุ่มหายไปจากจุดเดิม (อย่างใดอย่างหนึ่ง)
+    """ยืนยันว่ากด COLLECT แล้วได้เนื้อจริง (อย่างใดอย่างหนึ่งก็พอ ไม่ต้องรอป้ายจบ):
+      - ป้าย ADD ITEM ขึ้นมาใหม่ (ก่อนกดไม่มีป้าย)
+      - ป้ายเดิมยังอยู่แต่แถบเวลาเริ่มใหม่ (สั้นลง)
+      - ปุ่ม COLLECT หายไปจากจุดเดิม
     คืนชื่อสัญญาณที่ยืนยัน หรือ None ถ้าไม่ยืนยันภายในเวลาที่กำหนด"""
     region = (button_box.left - 25, button_box.top - 25,
               button_box.width + 50, button_box.height + 50)
     end = time.time() + timeout
+    last_fill = before_fill
 
     while time.time() < end:
         if stop_event.is_set():
@@ -657,13 +661,22 @@ def wait_collect_done(button_box, before_fill, timeout):
 
         fill = popup_fill()
 
-        if fill is not None and (before_fill is None or fill < before_fill - 0.03):
-            return "ป้าย ADD ITEM"
+        if fill is not None:
+            # ป้ายขึ้นใหม่ (ก่อนกดไม่มี) -> ยืนยันทันที
+            if before_fill is None:
+                return "ป้าย ADD ITEM ขึ้น"
+
+            # ป้ายเดิมค้างอยู่ แต่แถบเริ่มใหม่ (สั้นลงจากเดิม หรือสั้นลงจากรอบที่เพิ่งอ่าน)
+            if fill < before_fill - 0.02 or (last_fill is not None
+                                             and fill < last_fill - 0.05):
+                return "ป้าย ADD ITEM (แถบเริ่มใหม่)"
+
+            last_fill = fill
 
         if find_one(COLLECT, region, CONFIDENCE) is None:
             return "ปุ่มหาย"
 
-        wait(0.05)
+        wait(0.02)
 
     return None
 
@@ -816,6 +829,7 @@ def farm_loop():
                     break
 
                 collect_fails += 1
+                log(f"COLLECT DEBUG: ป้ายก่อนกด={fill_before} ป้ายตอนนี้={popup_fill()}")
                 log(f"COLLECT NOT CONFIRMED: ปุ่มไม่หายภายใน {COLLECT_CONFIRM_TIMEOUT} "
                     f"วินาที (ครั้งที่ {collect_fails}/{COLLECT_MAX_FAILS}) ไม่เพิ่มตัวนับ")
 
@@ -836,6 +850,14 @@ def farm_loop():
             collect_fails = 0
             counts[name] += 1
             log(f"COLLECT CONFIRMED: {counts[name]}  (ยืนยันจาก: {confirmed})")
+
+            # ยืนยันแล้ว ไม่ต้องรอป้ายจบ: ให้คลิก COLLECT ชิ้นต่อไปได้เร็วขึ้น
+            # (ย่นคูลดาวน์ของจุดนี้ + ไม่นับว่าเป็นการกดซ้ำที่ไม่ได้ผล)
+            for i, (n_, x_, y_, t_) in enumerate(recent):
+                if n_ == name and near((x_, y_), (target.left, target.top)):
+                    recent[i] = (n_, x_, y_,
+                                 time.time() - (CLICK_COOLDOWN - COLLECT_NEXT_DELAY))
+            streak = 0
         else:
             counts[name] += 1
             log(f"{name} CLICKED: {counts[name]}")
